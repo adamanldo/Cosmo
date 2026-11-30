@@ -60,6 +60,18 @@ def _hue_opposition_boost(d):
     return np.exp(-(((d - 150) / 40) ** 2))
 
 
+def _skin_tone_penalty(L, C, h, factor=0.85):
+    # Skin, hair and wood tones are muted warm oranges/yellows that show up on
+    # lots of photographic covers (portraits) and are almost never the accent
+    # a person would pick. This is a soft multiplier on the secondary score
+    # rather than an exclusion, so it only breaks near-ties; if a skin-ish tone
+    # is the only real color on the cover it is still chosen. Genuinely vivid
+    # oranges (chroma above the band) are left alone.
+    if 35 <= h <= 85 and 15 <= C <= 48 and 20 <= L <= 85:
+        return factor
+    return 1.0
+
+
 def _hue_density(target_h, hues, chromas, bandwidth=20):
     dists = np.array([_hue_distance(target_h, h) for h in hues])
     weights = np.exp(-((dists / bandwidth) ** 2))
@@ -137,6 +149,32 @@ def _select_primary_index(percent, lch, min_chroma, landslide_ratio=1.5, min_ove
         ]
         return int(np.argmax(scores))
     return 0
+
+
+def _vivid_accent_clusters(pixels, min_oklab_chroma=0.12, min_share=0.012, max_clusters=2, min_pixels=150):
+    # KMeans over the whole image spends its few clusters on the big regions,
+    # so a small but genuinely vivid accent (e.g. a yellow title, ~2% of the
+    # cover) is hit-or-miss: whether it gets its own cluster or is averaged
+    # into a neighbouring tan/brown depends on compression noise. Clustering
+    # only the vivid pixels separately makes such an accent a large share of
+    # its own small problem, so it reliably surfaces as a secondary candidate.
+    # Near-black/near-white pixels are excluded (they can have high Oklab chroma
+    # purely from rounding), and the subset must be a meaningful share of the
+    # whole image so a stray anti-aliased edge can't qualify.
+    chroma = _oklab_chroma(pixels)
+    vivid = pixels[(chroma >= min_oklab_chroma) & (pixels[:, 0] > 30) & (pixels[:, 0] < 92)]
+    if len(vivid) < min_pixels or len(vivid) / len(pixels) < min_share:
+        return np.empty((0, 3)), np.empty(0), np.empty(0)
+
+    k = min(max_clusters, len(vivid))
+    km = KMeans(n_clusters=k, n_init=2, tol=0.001, random_state=42).fit(vivid)
+    counts = np.bincount(km.labels_, minlength=k)
+    shares = counts / len(pixels)
+    peaks = np.array(
+        [np.percentile(_oklab_chroma(vivid[km.labels_ == i]), 90) if counts[i] else 0 for i in range(k)]
+    )
+    keep = shares >= min_share
+    return km.cluster_centers_[keep], shares[keep], peaks[keep]
 
 
 def dominant_colors(
@@ -225,15 +263,26 @@ def dominant_colors(
     # well-lit, and hue-contrasting with the primary.
     candidates = []
 
+    # Hue isolation is judged against the main clusters only, so an accent
+    # cluster doesn't reduce its own isolation by overlapping its parent region
+    n_main = len(colors)
+    acc_colors, acc_percent, acc_peaks = _vivid_accent_clusters(img)
+    if len(acc_colors):
+        colors = np.vstack([colors, acc_colors])
+        percent = np.append(percent, acc_percent)
+        peak_chroma = np.append(peak_chroma, acc_peaks)
+        lch = lch + [_lab_to_lch(c) for c in acc_colors]
+
     for i in range(1, len(colors)):
         # Skip colors that barely appear in the image; likely noise
         if percent[i] < min_percentage:
             continue
 
-        # _merge_similar_clusters already guarantees every surviving cluster is
-        # at least merge_threshold away from the primary in delta E, so no
-        # separate "too similar to primary" check is needed here
+        # Main clusters are already at least merge_threshold from the primary
+        # (see _merge_similar_clusters); accent clusters aren't, so check here
         delta_e = colour.difference.delta_E_CIE2000(primary, colors[i])
+        if i >= n_main and delta_e < merge_threshold:
+            continue
 
         L, C, h = lch[i]
         # Skip near-neutral colors (grays, whites, blacks), they make poor accents
@@ -250,7 +299,7 @@ def dominant_colors(
         freq_norm = np.sqrt(percent[i])
         lightness_norm = _lightness_weight(L)
         hue_opp = _hue_opposition_boost(_hue_distance(lch[0][2], h)) if primary_has_hue else 1.0
-        hue_iso = _hue_isolation_bonus(h, hues, chromas)
+        hue_iso = _hue_isolation_bonus(h, hues[:n_main], chromas[:n_main])
 
         score = (
             0.30 * delta_norm
@@ -261,6 +310,7 @@ def dominant_colors(
             + 0.10 * hue_iso
         )
 
+        score *= _skin_tone_penalty(L, C, h)
         candidates.append((score, i))
 
     if not candidates:

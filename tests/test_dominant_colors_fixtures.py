@@ -52,6 +52,11 @@ def assert_in_hue_family(rgb, hue_range, min_chroma=10):
         # near-black backgrounds: primary must stay a near-neutral background,
         # not get pulled toward the secondary accent (regression: Astral Weeks)
         ("van_morrison_astral_weeks.png", "near_neutral", (90, 150)),  # green
+        # portrait cover where tan skin/hair covers more pixels than the green
+        # border and nearly ties it on score: the soft skin-tone penalty must
+        # tip it to green (regression: Astral Weeks 1999 Remaster, a screenshot
+        # crop of the Last.fm-sized art)
+        ("van_morrison_astral_weeks_remaster_lastfm.png", "near_neutral", (90, 150)),  # green
         ("carly_rae_jepsen_emotion.png", "near_neutral", (10, 60)),  # orange
         # stark black-and-white cover with a ~2% red logo: primary must stay
         # neutral rather than letting the tiny red detail take over and leave
@@ -60,7 +65,11 @@ def assert_in_hue_family(rgb, hue_range, min_chroma=10):
         # busy photographic cover: primary must be the real green banner, not
         # an incoherent blend of unrelated dark/shadowed regions (regression:
         # Pet Sounds)
-        ("beach_boys_pet_sounds.png", (110, 170), (40, 90)),  # green primary, tan secondary
+        ("beach_boys_pet_sounds.png", (110, 170), (80, 115)),  # green primary, yellow title secondary
+        # same cover at Last.fm resolution (screenshot crop): the yellow title is
+        # ~2% of pixels and gets averaged into the tan/brown clusters by plain
+        # KMeans, so this guards the vivid-accent pass (regression: brown secondary)
+        ("beach_boys_pet_sounds_lastfm.png", (110, 170), (80, 115)),  # green primary, yellow title secondary
         # gradient cover: primary must land on the warm/light side of the
         # gradient consistently across cluster-count tuning (regression:
         # Steve Reich)

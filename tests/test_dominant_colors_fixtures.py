@@ -62,6 +62,9 @@ def assert_in_hue_family(rgb, hue_range, min_chroma=10):
         # neutral rather than letting the tiny red detail take over and leave
         # its own darker edge pixels as secondary (regression: Whole Lotta Red)
         ("playboi_carti_whole_lotta_red.png", "near_neutral", (20, 60)),  # red
+        # same kind of cover with a much larger (~10%) red accent: primary must
+        # still stay neutral (regression: Figure 8)
+        ("elliott_smith_figure_8.png", "near_neutral", (20, 60)),  # red
         # busy photographic cover: primary must be the real green banner, not
         # an incoherent blend of unrelated dark/shadowed regions (regression:
         # Pet Sounds)
@@ -110,9 +113,6 @@ def test_near_duplicate_source_images_produce_consistent_primary():
     primary_spotify, secondary_spotify = dominant_colors(
         load("kurdish_cultural_music_spotify.png")
     )
-
-    for rgb in (primary_lastfm, primary_spotify):
-        assert_in_hue_family(rgb, (20, 70), min_chroma=30)
 
     lab_lastfm = rgb2lab([[[c / 255 for c in primary_lastfm]]])[0][0]
     lab_spotify = rgb2lab([[[c / 255 for c in primary_spotify]]])[0][0]

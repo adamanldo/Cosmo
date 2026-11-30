@@ -172,19 +172,18 @@ def test_select_primary_index_protects_landslide_dominant_background():
 
 
 def test_select_primary_index_picks_real_color_over_incoherent_dark_blend():
-    # Regression test for an old bug: the real accent color (index
-    # 3, chroma 50.9) must win even though it ranks 4th by raw frequency,
-    # behind two separate near-black/near-white clusters and a small
-    # leftover dark-grey sliver that happens to rank 3rd.
-    percent = np.array([0.428, 0.367, 0.097, 0.070, 0.038])
+    # Regression test for an old bug: the real design color (index 2, the green
+    # banner on Pet Sounds) must win even though it ranks 3rd by raw frequency,
+    # behind an incoherent dark blend and a tan cluster.
+    percent = np.array([0.308, 0.277, 0.213, 0.171, 0.031])
     lch = [
-        (12.0, 0.4, 195.0),  # near-black
-        (94.6, 1.7, 100.0),  # near-white
-        (42.0, 9.6, 50.0),  # leftover dark-grey sliver (must NOT win)
-        (50.5, 50.9, 42.0),  # the real accent color (must win)
-        (83.0, 32.6, 86.0),
+        (30.9, 6.1, 103.0),  # dark blend
+        (59.8, 33.1, 63.0),  # tan
+        (53.3, 44.0, 145.0),  # the green banner (must win)
+        (89.7, 7.9, 87.0),  # near-white
+        (78.5, 58.6, 103.0),  # small yellow title
     ]
-    assert _select_primary_index(percent, lch, min_chroma=12) == 3
+    assert _select_primary_index(percent, lch, min_chroma=12) == 2
 
 
 def test_select_primary_index_close_race_prefers_higher_chroma():
@@ -210,6 +209,20 @@ def test_select_primary_index_ignores_tiny_accent_on_neutral_cover():
     # vivid but tiny (~2%) detail must not take primary (Whole Lotta Red case)
     percent = np.array([0.525, 0.439, 0.022, 0.008, 0.005])
     lch = [(99.0, 0.6, 151.0), (0.2, 0.1, 12.0), (44.0, 88.6, 39.0), (56.6, 6.2, 21.0), (31.9, 48.5, 31.0)]
+    assert _select_primary_index(percent, lch, min_chroma=12) == 0
+
+
+def test_select_primary_index_ignores_larger_accent_on_neutral_cover():
+    # Same, with an accent covering ~10% (Figure 8 case)
+    percent = np.array([0.40, 0.33, 0.105, 0.085, 0.08])
+    lch = [(91.6, 3.4, 262.0), (4.7, 5.6, 290.0), (40.7, 74.3, 39.0), (65.1, 9.0, 0.0), (33.1, 9.0, 299.0)]
+    assert _select_primary_index(percent, lch, min_chroma=12) == 0
+
+
+def test_select_primary_index_keeps_most_frequent_of_two_neutrals():
+    # A large runner-up neutral with a slightly stronger tint must not take over
+    percent = np.array([0.52, 0.48])
+    lch = [(91.6, 3.4, 262.0), (4.7, 11.0, 290.0)]
     assert _select_primary_index(percent, lch, min_chroma=12) == 0
 
 
